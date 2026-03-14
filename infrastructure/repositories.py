@@ -1,8 +1,11 @@
-from typing import List
+from typing import List, Optional
+
 from sqlalchemy.orm import Session
+
 from domain.models import Order, Product
-from domain.repositories import ProductRepository, OrderRepository
-from .orm import ProductORM, OrderORM
+from domain.repositories import OrderRepository, ProductRepository
+
+from .orm import OrderORM, ProductORM
 
 
 class SqlAlchemyProductRepository(ProductRepository):
@@ -16,9 +19,13 @@ class SqlAlchemyProductRepository(ProductRepository):
             price=product.price,
         )
         self.session.add(product_orm)
+        self.session.flush()
+        product.id = product_orm.id
 
-    def get(self, product_id: int) -> Product:
-        product_orm = self.session.query(ProductORM).filter_by(id=product_id).one()
+    def get(self, product_id: int) -> Optional[Product]:
+        product_orm = self.session.query(ProductORM).filter_by(id=product_id).first()
+        if product_orm is None:
+            return None
         return Product(
             id=product_orm.id,
             name=product_orm.name,
@@ -27,10 +34,9 @@ class SqlAlchemyProductRepository(ProductRepository):
         )
 
     def list(self) -> List[Product]:
-        products_orm = self.session.query(ProductORM).all()
         return [
             Product(id=p.id, name=p.name, quantity=p.quantity, price=p.price)
-            for p in products_orm
+            for p in self.session.query(ProductORM).all()
         ]
 
 
@@ -45,9 +51,13 @@ class SqlAlchemyOrderRepository(OrderRepository):
             for p in order.products
         ]
         self.session.add(order_orm)
+        self.session.flush()
+        order.id = order_orm.id
 
-    def get(self, order_id: int) -> Order:
-        order_orm = self.session.query(OrderORM).filter_by(id=order_id).one()
+    def get(self, order_id: int) -> Optional[Order]:
+        order_orm = self.session.query(OrderORM).filter_by(id=order_id).first()
+        if order_orm is None:
+            return None
         products = [
             Product(id=p.id, name=p.name, quantity=p.quantity, price=p.price)
             for p in order_orm.products
@@ -55,9 +65,8 @@ class SqlAlchemyOrderRepository(OrderRepository):
         return Order(id=order_orm.id, products=products)
 
     def list(self) -> List[Order]:
-        orders_orm = self.session.query(OrderORM).all()
         orders = []
-        for order_orm in orders_orm:
+        for order_orm in self.session.query(OrderORM).all():
             products = [
                 Product(id=p.id, name=p.name, quantity=p.quantity, price=p.price)
                 for p in order_orm.products
